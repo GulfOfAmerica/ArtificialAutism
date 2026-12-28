@@ -5,12 +5,15 @@ Provides AI-powered security analysis for pentesting workflows
 """
 
 import os
+import platform
+import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
+import pydantic
 import torch
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from pydantic import BaseModel, Field
 
 app = FastAPI(
@@ -18,6 +21,18 @@ app = FastAPI(
     description="AI-powered security analysis API",
     version="1.0.0"
 )
+
+
+@app.middleware("http")
+async def add_request_id_and_security_headers(request: Request, call_next):
+    """Propagate X-Request-ID and attach baseline security headers."""
+    req_id = (request.headers.get("X-Request-ID") or "").strip()[:128] or str(uuid.uuid4())
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = req_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 # Model loaded at startup
 MODEL = None
@@ -59,6 +74,35 @@ async def health_check():
         "model": "openmythos_tiny",
         "params": 493962,
         "device": "cpu"
+    }
+
+
+def _model_state() -> str:
+    if MODEL is None:
+        return "unloaded"
+    if isinstance(MODEL, dict) and MODEL.get("status") == "mock":
+        return "mock"
+    return "loaded"
+
+
+@app.get("/v1/readiness")
+async def readiness_check() -> Dict[str, Any]:
+    """Structured readiness endpoint reporting model state and runtime health."""
+    state = _model_state()
+    model_path = Path(MODEL_PATH)
+    return {
+        "status": "ready" if state in ("loaded", "mock") else "degraded",
+        "ready": state in ("loaded", "mock"),
+        "version": app.version,
+        "model_state": state,
+        "model_file": model_path.name,
+        "model_file_exists": model_path.is_file(),
+        "runtime": {
+            "python_version": platform.python_version(),
+            "pydantic_version": getattr(pydantic, "__version__", "unknown"),
+            "torch_version": torch.__version__,
+            "cuda_available": bool(torch.cuda.is_available()),
+        },
     }
 
 @app.post("/analyze")
@@ -233,6 +277,7 @@ async def root():
         "version": "1.0.0",
         "endpoints": {
             "GET /health": "Health check",
+            "GET /v1/readiness": "Structured readiness diagnostics",
             "GET /agents": "List available agents",
             "POST /analyze": "Analyze code for vulnerabilities",
             "POST /generate": "Generate security content"
