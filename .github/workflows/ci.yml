@@ -23,8 +23,11 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install -e .
 
-      - name: Compile MCP
-        run: python -m py_compile mcp/openmythos_0ai_mcp.py
+      - name: Lint and compile Python sources
+        run: |
+          python -m pip install ruff
+          ruff check --select E9,F63,F7,F82 open_mythos mcp mythos_glasseye glasseye_server.py tests
+          python -m py_compile open_mythos/*.py mcp/openmythos_0ai_mcp.py glasseye_server.py
 
       - name: Verify lab scripts are executable
         run: |

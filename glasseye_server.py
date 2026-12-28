@@ -4,12 +4,14 @@ GlassEye Pentesting Agent - FastAPI Server
 Provides AI-powered security analysis for pentesting workflows
 """
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-from typing import Optional, List
+import os
+from pathlib import Path
+from typing import Optional
+
 import torch
 import uvicorn
-import sys
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="GlassEye Pentesting Agent",
@@ -19,17 +21,18 @@ app = FastAPI(
 
 # Model loaded at startup
 MODEL = None
-MODEL_PATH = "/home/x/ArtificialAutism/artifacts/openmythos_0ai_cpu_dev.pt"
+DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "artifacts" / "openmythos_0ai_cpu_dev.pt"
+MODEL_PATH = os.environ.get("GLASSEYE_MODEL_PATH", str(DEFAULT_MODEL_PATH))
 
 class AnalyzeRequest(BaseModel):
-    code: str
-    language: Optional[str] = "python"
-    context: Optional[str] = None
+    code: str = Field(..., min_length=1, max_length=50000)
+    language: Optional[str] = Field(default="python", max_length=64)
+    context: Optional[str] = Field(default=None, max_length=2000)
 
 class GenerateRequest(BaseModel):
-    prompt: str
-    max_tokens: Optional[int] = 200
-    temperature: Optional[float] = 0.7
+    prompt: str = Field(..., min_length=1, max_length=8000)
+    max_tokens: int = Field(default=200, ge=1, le=2048)
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
 class HealthResponse(BaseModel):
     status: str
@@ -42,7 +45,7 @@ async def load_model():
     """Load model at startup"""
     global MODEL
     try:
-        MODEL = torch.load(MODEL_PATH, map_location='cpu')
+        MODEL = torch.load(MODEL_PATH, map_location="cpu", weights_only=True)
         print(f"✅ Model loaded: {MODEL_PATH}")
     except Exception as e:
         print(f"⚠️  Could not load model: {e}")
@@ -76,7 +79,8 @@ async def analyze_code(request: AnalyzeRequest):
     vulnerabilities = []
     
     # SQL Injection detection
-    if request.language == "sql":
+    normalized_lang = (request.language or "python").strip().lower()
+    if normalized_lang == "sql":
         if "{{" in request.code or "?" not in request.code:
             vulnerabilities.append({
                 "type": "SQL Injection",
@@ -110,7 +114,7 @@ async def analyze_code(request: AnalyzeRequest):
             "context": request.context
         },
         "vulnerabilities": vulnerabilities,
-        "risk_score": len(vulnerabilities) * 25,
+        "risk_score": min(100, len(vulnerabilities) * 25),
         "summary": f"Found {len(vulnerabilities)} potential vulnerabilities" if vulnerabilities else "No obvious vulnerabilities detected"
     }
 

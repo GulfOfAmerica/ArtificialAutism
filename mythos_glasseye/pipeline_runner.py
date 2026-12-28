@@ -1,11 +1,13 @@
-import yaml
 import logging
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Any, Dict, List
+
+import yaml
 
 from .registry import AgentRegistry
 
 logger = logging.getLogger(__name__)
+
 
 class PipelineRunner:
     """Executes a sequence of agent steps defined in a YAML file."""
@@ -14,62 +16,88 @@ class PipelineRunner:
         self.registry = registry
 
     def run_pipeline(self, yaml_path: str) -> List[Dict[str, Any]]:
-        with open(yaml_path, "r") as f:
+        path = Path(yaml_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Pipeline file not found: {yaml_path}")
+
+        with path.open("r", encoding="utf-8") as f:
             pipeline_cfg = yaml.safe_load(f)
-            
+
+        if pipeline_cfg is None:
+            return []
+        if not isinstance(pipeline_cfg, dict):
+            raise ValueError("Pipeline YAML root must be a mapping")
+
         steps = pipeline_cfg.get("steps", [])
-        results = []
-        context = {} # Shared context between steps
-        
+        if not isinstance(steps, list):
+            raise ValueError("Pipeline 'steps' field must be a list")
+
+        results: List[Dict[str, Any]] = []
+        context: Dict[str, Any] = {}
+
         for step in steps:
+            if not isinstance(step, dict):
+                raise ValueError("Each pipeline step must be a mapping")
             name = step.get("name")
             agent_name = step.get("agent")
             args = step.get("args", {})
-            
-            # Resolve dynamic arguments from context (e.g., outputs from previous steps)
-            # This is a simple implementation where {{step_name.field}} can be resolved.
+            if not name or not agent_name:
+                raise ValueError("Each pipeline step must define 'name' and 'agent'")
+            if not isinstance(args, dict):
+                raise ValueError(f"Step '{name}' args must be a mapping")
+
             resolved_args = self._resolve_args(args, context)
-            
-            logger.info(f"Executing step '{name}' using agent '{agent_name}'")
-            
+            logger.info("Executing step '%s' using agent '%s'", name, agent_name)
+
             try:
                 agent = self.registry.get(agent_name)
                 result = agent.run(**resolved_args)
-                
-                results.append({
-                    "step": name,
-                    "success": result.success,
-                    "output_path": str(result.output_path) if result.output_path else None,
-                    "metadata": result.metadata
-                })
-                
-                # Update context
+
+                results.append(
+                    {
+                        "step": name,
+                        "success": result.success,
+                        "output_path": str(result.output_path) if result.output_path else None,
+                        "metadata": result.metadata,
+                    }
+                )
+
                 context[name] = {
                     "success": result.success,
                     "output_path": result.output_path,
-                    **result.metadata
+                    **result.metadata,
                 }
-                
+
                 if not result.success:
-                    logger.error(f"Step '{name}' failed. Aborting pipeline.")
+                    logger.error("Step '%s' failed. Aborting pipeline.", name)
                     break
-                    
-            except Exception as e:
-                logger.error(f"Error in step '{name}': {e}")
+
+            except Exception as exc:
+                logger.error("Error in step '%s': %s", name, exc)
+                results.append(
+                    {
+                        "step": name,
+                        "success": False,
+                        "output_path": None,
+                        "metadata": {},
+                        "error": str(exc),
+                    }
+                )
                 break
-                
+
         return results
 
     def _resolve_args(self, args: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
-        # Simple resolution for now
-        resolved = {}
+        resolved: Dict[str, Any] = {}
         for k, v in args.items():
             if isinstance(v, str) and v.startswith("{{") and v.endswith("}}"):
-                path = v[2:-2].strip()
-                # Resolve path like "build_checkpoint.output_path"
-                parts = path.split(".")
-                val = context
+                ref_path = v[2:-2].strip()
+                parts = ref_path.split(".")
+                val: Any = context
                 for part in parts:
+                    if not part or part.startswith("_"):
+                        val = None
+                        break
                     if isinstance(val, dict):
                         val = val.get(part)
                     else:
