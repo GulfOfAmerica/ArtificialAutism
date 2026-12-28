@@ -10,20 +10,20 @@ from open_mythos.cli import main as openmythos_main
 
 
 def test_release_version_matches_latest_release():
-    assert open_mythos.__version__ == "0.6.0"
+    assert open_mythos.__version__ == "0.7.0"
 
 
 def test_openmythos_version_flag(capsys):
     with pytest.raises(SystemExit) as exc:
         openmythos_main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == "openmythos 0.6.0"
+    assert capsys.readouterr().out.strip() == "openmythos 0.7.0"
 
 
 def test_glasseye_version_flag():
     result = CliRunner().invoke(glasseye_cli, ["--version"])
     assert result.exit_code == 0
-    assert "0.6.0" in result.output
+    assert "0.7.0" in result.output
     assert "0.1.0" not in result.output
 
 
@@ -31,7 +31,7 @@ def test_glasseye_list_agents_json():
     result = CliRunner().invoke(glasseye_cli, ["list-agents", "--json"])
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
-    assert data["version"] == "0.6.0"
+    assert data["version"] == "0.7.0"
     names = [a["name"] for a in data["agents"]]
     assert names == sorted(names)
     assert "model_builder" in names

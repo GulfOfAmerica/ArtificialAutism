@@ -55,4 +55,4 @@ __all__ = [
 ]
 
 # Release version of this repository (matches the latest GitHub release tag).
-__version__ = "0.6.0"
+__version__ = "0.7.0"
