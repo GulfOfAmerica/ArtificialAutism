@@ -8,9 +8,13 @@ Usage:
     glasseye monitor --log-dir artifacts/runs
 """
 
+import json
+
 import click
 import logging
 from pathlib import Path
+
+from open_mythos import __version__ as RELEASE_VERSION
 
 from mythos_glasseye.registry import AgentRegistry
 
@@ -19,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 @click.group()
-@click.version_option(version="0.1.0", prog_name="glasseye")
+@click.version_option(version=RELEASE_VERSION, prog_name="glasseye")
 def cli():
     """Mythos Glasseye - Agent-driven AI pipeline"""
     pass
@@ -54,9 +58,9 @@ def build(size, device, output):
 
 @cli.command()
 @click.option("--dataset", default="HuggingFaceFW/fineweb-edu", help="Dataset source")
-@click.option("--steps", type=int, default=1000, help="Training steps")
-@click.option("--batch-size", type=int, default=4, help="Batch size")
-@click.option("--gpus", type=int, default=1, help="Number of GPUs")
+@click.option("--steps", type=click.IntRange(min=1), default=1000, help="Training steps")
+@click.option("--batch-size", type=click.IntRange(min=1), default=4, help="Batch size")
+@click.option("--gpus", type=click.IntRange(min=0), default=1, help="Number of GPUs")
 @click.option("--ddp", is_flag=True, help="Use DDP for multi-GPU")
 def train(dataset, steps, batch_size, gpus, ddp):
     """Train/fine-tune a Mythos Glasseye model"""
@@ -85,7 +89,7 @@ def train(dataset, steps, batch_size, gpus, ddp):
 
 @cli.command()
 @click.option("--model", "-m", required=True, type=click.Path(exists=True), help="Model checkpoint path")
-@click.option("--port", "-p", type=int, default=5000, help="Port to serve on")
+@click.option("--port", "-p", type=click.IntRange(1, 65535), default=5000, help="Port to serve on")
 @click.option("--mode", type=click.Choice(["docker", "fastapi"]), default="fastapi", help="Deployment mode")
 def serve(model, port, mode):
     """Deploy inference endpoint"""
@@ -116,7 +120,7 @@ def serve(model, port, mode):
 
 @cli.command()
 @click.option("--log-dir", default="artifacts/runs", help="TensorBoard log directory")
-@click.option("--port", type=int, default=6006, help="Port for TensorBoard")
+@click.option("--port", type=click.IntRange(1, 65535), default=6006, help="Port for TensorBoard")
 def monitor(log_dir, port):
     """Start TensorBoard monitoring"""
     click.echo(f"📊 Starting TensorBoard...")
@@ -165,17 +169,25 @@ def prepare(source, subset):
 
 
 @cli.command()
-def list_agents():
+@click.option("--json", "json_output", is_flag=True, help="Emit the agent list as JSON")
+def list_agents(json_output):
     """List all available agents"""
-    click.echo("📋 Available agents:\n")
-    
     registry = AgentRegistry()
     agents = registry.list_agents()
-    
-    for name, agent_cls in agents.items():
+
+    entries = []
+    for name, agent_cls in sorted(agents.items()):
         doc = agent_cls.__doc__ or "No description"
         doc_first_line = doc.split("\n")[0].strip()
-        click.echo(f"  • {name}: {doc_first_line}")
+        entries.append({"name": name, "description": doc_first_line})
+
+    if json_output:
+        click.echo(json.dumps({"version": RELEASE_VERSION, "agents": entries}, indent=2))
+        return
+
+    click.echo("📋 Available agents:\n")
+    for entry in entries:
+        click.echo(f"  • {entry['name']}: {entry['description']}")
 
 
 if __name__ == "__main__":

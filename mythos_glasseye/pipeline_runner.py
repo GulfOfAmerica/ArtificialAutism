@@ -310,7 +310,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(f"  [WARN]  {warn}")
         return 0 if report["valid"] else 1
 
-    results = runner.run_pipeline(args.pipeline_yaml)
+    try:
+        results = runner.run_pipeline(args.pipeline_yaml)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        message = str(exc).strip() or exc.__class__.__name__
+        if args.json_output:
+            print(json.dumps({"success": False, "yaml_path": args.pipeline_yaml, "error": message}, indent=2))
+        else:
+            print(f"[ERROR] Pipeline failed: {message}", file=sys.stderr)
+        return 2
     if args.json_output:
         print(json.dumps(results, indent=2))
     else:

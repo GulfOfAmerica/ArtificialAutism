@@ -53,3 +53,6 @@ __all__ = [
     "get_vocab_size",
     "MythosTokenizer",
 ]
+
+# Release version of this repository (matches the latest GitHub release tag).
+__version__ = "0.6.0"

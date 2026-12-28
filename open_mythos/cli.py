@@ -236,6 +236,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="openmythos",
         description="OpenMythos local model runner",
     )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {getattr(open_mythos, '__version__', 'unknown')}",
+    )
 
     sub = parser.add_subparsers(dest="command")
 
