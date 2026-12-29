@@ -467,7 +467,7 @@ python scripts/run_pipeline.py pipeline.yaml --dry-run --json
 
 ## CLI Versions & Diagnostics
 
-- `openmythos --version` and `glasseye --version` print the release version (`0.7.0`).
+- `openmythos --version` and `glasseye --version` print the release version (`0.8.0`).
 - `glasseye list-agents --json` prints the registered agents as JSON.
 - `glasseye train` rejects non-positive `--steps` / `--batch-size`, and `glasseye serve` / `glasseye monitor` reject ports outside 1-65535.
 - `python -m mythos_glasseye.pipeline_runner pipeline.yaml` reports a missing file, unreadable file, or invalid YAML as a one-line `[ERROR]` (or a JSON object with `--json`) and exits with code 2 instead of printing a traceback.

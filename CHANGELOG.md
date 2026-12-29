@@ -4,6 +4,8 @@ All notable changes to this repository are documented here.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 ### Added
 - `glasseye build --force` allows `--output` to overwrite an existing file.
 
