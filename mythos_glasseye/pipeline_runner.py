@@ -43,6 +43,8 @@ class PipelineRunner:
                 pipeline_cfg = yaml.safe_load(f)
         except yaml.YAMLError as exc:
             errors.append(f"Invalid YAML syntax: {exc}")
+        except UnicodeDecodeError as exc:
+            errors.append(f"Pipeline file is not valid UTF-8: {exc}")
             return {
                 "valid": False,
                 "yaml_path": str(yaml_path),

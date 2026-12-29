@@ -12,21 +12,41 @@ class MonitorAgent(BaseAgent):
     """Agent that monitors training logs and extracts metrics."""
 
     class Config(BaseAgent.Config):
-        log_path: str = "training.log"
+        log_path: Optional[str] = None
+        log_dir: Optional[str] = None
         interval: int = 5
         parse_metrics: bool = True
 
     def run(self, **kwargs) -> Result:
         cfg = self.validate(**kwargs)
         
-        log_file = Path(cfg.log_path)
-        if not log_file.exists():
-            return Result(success=False, metadata={"error": f"Log file not found: {cfg.log_path}"})
-            
-        logger.info(f"Monitoring log: {cfg.log_path}")
-        
+        requested = cfg.log_path or cfg.log_dir or "training.log"
+        log_file = Path(requested)
+        if log_file.is_dir():
+            # A log directory (e.g. "glasseye monitor --log-dir artifacts/runs"):
+            # prefer training.log, otherwise use the most recently modified *.log file.
+            candidate = log_file / "training.log"
+            if candidate.is_file():
+                log_file = candidate
+            else:
+                logs = sorted(
+                    (p for p in log_file.glob("*.log") if p.is_file()),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+                if not logs:
+                    return Result(
+                        success=False,
+                        metadata={"error": f"No .log files found in log directory: {requested}"},
+                    )
+                log_file = logs[0]
+        elif not log_file.exists():
+            return Result(success=False, metadata={"error": f"Log file not found: {requested}"})
+
+        logger.info(f"Monitoring log: {log_file}")
+
         try:
-            with open(log_file, "r") as f:
+            with open(log_file, "r", encoding="utf-8", errors="replace") as f:
                 lines = f.readlines()
                 last_lines = lines[-20:] # Read a bit more to ensure we catch a metric line
             
@@ -34,6 +54,8 @@ class MonitorAgent(BaseAgent):
                 "last_update": time.ctime(),
                 "recent_logs": last_lines[-5:] # Keep last 5 lines for context
             }
+            if str(log_file) != str(requested):
+                metadata["log_file"] = str(log_file)
             
             if cfg.parse_metrics and lines:
                 # Regex to match: step   1000/3000 | loss 4.5678 | gnorm 1.23 | lr 3.00e-04

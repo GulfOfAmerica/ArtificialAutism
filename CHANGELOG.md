@@ -4,6 +4,19 @@ All notable changes to this repository are documented here.
 
 ## [Unreleased]
 
+### Added
+- `glasseye build --force` allows `--output` to overwrite an existing file.
+
+### Fixed
+- `glasseye serve` (default `--mode fastapi`) and the shipped `mythos_glasseye/pipelines/deployment.yaml` failed with `Unknown mode: fastapi`. The deployer now treats `fastapi` as the local FastAPI deployment, the same as `local`.
+- `glasseye monitor --log-dir DIR` and pipeline steps that pass `log_dir` were ignored, so the monitor always looked for `training.log` in the current directory. `log_dir` is now honored: a directory is searched for `training.log`, otherwise its most recently modified `*.log` file is read. The chosen file is reported as `log_file`.
+- The monitor reads logs as UTF-8 (invalid bytes are replaced) instead of the platform default encoding, and pointing it at a directory no longer fails with an `Is a directory` error.
+- `pipeline_runner --validate-only` / `--dry-run` printed a traceback for a pipeline file that is not valid UTF-8. It now reports `[INVALID]` with a `Pipeline file is not valid UTF-8` error (JSON with `--json`) and exits with code 1.
+
+### Behavior changes
+- `glasseye build --output PATH` was previously accepted but ignored. It now copies the built checkpoint to `PATH` (creating parent directories) and refuses to overwrite an existing file unless `--force` is given, and refuses an `--output` that is a directory.
+
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

@@ -9,6 +9,7 @@ Usage:
 """
 
 import json
+import shutil
 
 import click
 import logging
@@ -33,7 +34,8 @@ def cli():
 @click.option("--size", type=click.Choice(["tiny", "1b", "3b"]), default="tiny", help="Model size")
 @click.option("--device", type=click.Choice(["cpu", "cuda"]), default="cpu", help="Device to build for")
 @click.option("--output", "-o", type=click.Path(), help="Output path for checkpoint")
-def build(size, device, output):
+@click.option("--force", is_flag=True, help="Overwrite --output if it already exists")
+def build(size, device, output, force):
     """Build a Mythos Glasseye model checkpoint"""
     click.echo(f"🔨 Building {size} model for {device}...")
     
@@ -47,8 +49,29 @@ def build(size, device, output):
     )
     
     if result.success:
+        checkpoint = Path(result.output_path) if result.output_path else None
+        if output:
+            dest = Path(output)
+            if dest.is_dir():
+                click.echo(f"❌ Output path is a directory: {dest}")
+                raise click.Abort()
+            if checkpoint is None or not checkpoint.is_file():
+                click.echo(f"❌ Build reported no checkpoint to copy to {dest}")
+                raise click.Abort()
+            same = dest.exists() and dest.resolve() == checkpoint.resolve()
+            if dest.exists() and not same and not force:
+                click.echo(f"❌ Output already exists: {dest} (use --force to overwrite)")
+                raise click.Abort()
+            if not same:
+                try:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(checkpoint, dest)
+                except OSError as exc:
+                    click.echo(f"❌ Could not write checkpoint to {dest}: {exc}")
+                    raise click.Abort()
+            checkpoint = dest
         click.echo(f"✅ Model built successfully!")
-        click.echo(f"📦 Checkpoint: {result.output_path}")
+        click.echo(f"📦 Checkpoint: {checkpoint if output else result.output_path}")
         if result.metadata:
             click.echo(f"📊 Metadata: {result.metadata}")
     else:

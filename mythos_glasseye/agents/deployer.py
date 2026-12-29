@@ -22,7 +22,8 @@ class DeployerAgent(BaseAgent):
     def run(self, **kwargs) -> Result:
         cfg = self.validate(**kwargs)
         
-        if cfg.mode == "local":
+        # "fastapi" is the documented CLI/pipeline name for the local FastAPI deployment.
+        if cfg.mode in ("local", "fastapi"):
             logger.info(f"Deploying model {cfg.model_path} on port {cfg.port} (local mode)...")
             
             model_path = Path(str(cfg.model_path))
